@@ -91,6 +91,8 @@ The data folder is `%LOCALAPPDATA%\BolRx\data` on Windows and `~/.bolrx/data` el
 | Writing, Fast | Groq `openai/gpt-oss-120b` | Gemini |
 | Reading reports and photos | Gemini | None, so this needs the Gemini key |
 
+**Language of the prescription.** New visits print in English + Hindi. To change one visit, use **Patient's language** at the bottom of the pad. Check the Hindi in the preview before you print. A line that could not be translated safely stays in English. WhatsApp messages follow the same choice. If the clinic's notes are written in another language, new visits print in that language.
+
 With only a Groq key, one recording can be about 13 minutes long in English and about 5 minutes in Hindi. With Gemini there is no such limit in practice for a normal visit. If Gemini is slow or busy, BolRx moves on to the next model by itself.
 
 To try things without talking, `samples/` has a made-up recording (`visit.wav`) and a made-up lab report (`lab-report.png`).

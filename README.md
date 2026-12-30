@@ -39,6 +39,8 @@ An AI medical scribe and clinic app for doctors and small clinics in India.
 
 **Made for India:** UPI, generic names under brand names, Ni-kshay reminder for tuberculosis, WhatsApp follow-up messages in English or Hindi, and consent words in both languages.
 
+**Prescriptions in English and Hindi:** each English line has its Hindi just below it, so the chemist and the patient can both read it. Medicine names stay in English. Common lines use fixed Hindi. AI translates the rest, and a line whose numbers do not match is printed in English only.
+
 ## Screenshots
 
 | Queue | Analytics |
@@ -46,6 +48,8 @@ An AI medical scribe and clinic app for doctors and small clinics in India.
 | ![Queue](docs/images/queue.png) | ![Analytics](docs/images/analytics.png) |
 
 <div align="center">
+<img src="docs/images/prescription.png" width="560" alt="A printed prescription with Hindi below each English line. The patient is made up.">
+
 <img src="docs/images/phone.png" width="280" alt="The queue on a narrow screen">
 <br><em>The layout adjusts to phones and tablets.</em>
 </div>
@@ -110,7 +114,7 @@ python -m venv .venv
 .venv/bin/python -m pytest
 ```
 
-On Windows, use `.venv\Scripts\` in place of `.venv/bin/`. The 107 tests use a stand-in AI, so they need no keys and send nothing out.
+On Windows, use `.venv\Scripts\` in place of `.venv/bin/`. The 110 tests use a stand-in AI, so they need no keys and send nothing out.
 
 ## Project layout
 
