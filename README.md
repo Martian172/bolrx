@@ -43,12 +43,15 @@ An AI medical scribe and clinic app for doctors and small clinics in India.
 
 ## Screenshots
 
+> **Everything in these pictures is made up:** the patients, doctors, clinics, phone numbers and prescriptions. The prescription is a sample only. It is not valid and must not be used to get or take any medicine.
+
 | Queue | Analytics |
 | --- | --- |
 | ![Queue](docs/images/queue.png) | ![Analytics](docs/images/analytics.png) |
 
 <div align="center">
-<img src="docs/images/prescription.png" width="560" alt="A printed prescription with Hindi below each English line. The patient is made up.">
+<img src="docs/images/prescription.png" width="560" alt="A printed prescription with Hindi below each English line, marked as a sample with made-up data">
+<br><em>Sample only. Not a real prescription.</em>
 
 <img src="docs/images/phone.png" width="280" alt="The queue on a narrow screen">
 <br><em>The layout adjusts to phones and tablets.</em>
