@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "BolRx side window",
+  "version": "1.0.0",
+  "description": "Open BolRx beside any patient record website and put notes straight into it.",
+  "minimum_chrome_version": "111",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "action": { "default_title": "Open BolRx beside this page" },
+  "icons": { "128": "icon.png" },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [{ "matches": ["http://localhost/*"], "js": ["bridge.js"], "run_at": "document_start" }]
+}
