@@ -1,0 +1,209 @@
+"""What common Indian brands contain, so the safety check works on the names doctors really write.
+
+Only well-known brands are listed. A medicine that is not here, and is not a generic name BolRx knows,
+is reported on screen as "not checked" instead of passing silently.
+"""
+_LIST = """Dolo, Crocin, Calpol, Pacimol = paracetamol
+Combiflam, Flexon, Ibugesic Plus = ibuprofen + paracetamol
+Brufen, Ibugesic = ibuprofen
+Voveran = diclofenac
+Voveran Plus, Dynapar = diclofenac + paracetamol
+Zerodol, Hifenac = aceclofenac
+Zerodol-P, Hifenac-P = aceclofenac + paracetamol
+Zerodol-SP, Hifenac-SP = aceclofenac + paracetamol + serratiopeptidase
+Naprosyn = naproxen
+Meftal = mefenamic acid
+Meftal-Spas = mefenamic acid + dicyclomine
+Meftal Forte = mefenamic acid + paracetamol
+Nise, Nimulid = nimesulide
+Sumo = nimesulide + paracetamol
+Nucoxia, Etoshine, Arcoxia = etoricoxib
+Saridon = propyphenazone + paracetamol + caffeine
+Sinarest, Febrex Plus = paracetamol + chlorpheniramine + phenylephrine
+Cheston Cold = cetirizine + paracetamol + phenylephrine
+Ultracet = tramadol + paracetamol
+Contramal = tramadol
+Ecosprin, Disprin = aspirin
+Ecosprin-AV = aspirin + atorvastatin
+Ecosprin Gold = aspirin + atorvastatin + clopidogrel
+Clopilet, Clopitab, Deplatt, Plavix = clopidogrel
+Clopilet-A, Clopitab-A, Deplatt-A = clopidogrel + aspirin
+Brilinta = ticagrelor
+Warf = warfarin
+Acitrom = acenocoumarol
+Eliquis = apixaban
+Xarelto = rivaroxaban
+Pradaxa = dabigatran
+Mox, Novamox = amoxicillin
+Augmentin, Clavam, Moxikind-CV, Mox-CV = amoxicillin + clavulanate
+Azithral, Azee, Zithromax = azithromycin
+Claribid, Klacid = clarithromycin
+Althrocin = erythromycin
+Roxid = roxithromycin
+Taxim-O, Zifi, Mahacef = cefixime
+Taxim = cefotaxime
+Ceftum = cefuroxime
+Cepodem, Gudcef, Monocef-O = cefpodoxime
+Monocef = ceftriaxone
+Phexin, Sporidex = cephalexin
+Ciplox, Cifran = ciprofloxacin
+Ciplox-TZ = ciprofloxacin + tinidazole
+Levoflox = levofloxacin
+Oflox, Zenflox = ofloxacin
+Zenflox-OZ = ofloxacin + ornidazole
+Norflox = norfloxacin
+Norflox-TZ = norfloxacin + tinidazole
+Doxt = doxycycline
+Septran, Bactrim = cotrimoxazole
+Flagyl, Metrogyl = metronidazole
+Fasigyn = tinidazole
+Niftran, Martifur = nitrofurantoin
+Lizoforce, Linid = linezolid
+Dalacin = clindamycin
+Forcan, Zocon = fluconazole
+Canditral, Sporanox = itraconazole
+Lamisil = terbinafine
+Zovirax, Acivir = acyclovir
+Zentel = albendazole
+Cetzine, Okacet, Alerid = cetirizine
+Levocet, Xyzal, Teczine = levocetirizine
+Allegra = fexofenadine
+Allegra-M, Montair-FX = fexofenadine + montelukast
+Montair, Montek, Telekast = montelukast
+Montair-LC, Montek-LC, Telekast-L = montelukast + levocetirizine
+Atarax = hydroxyzine
+Avil = pheniramine
+Asthalin = salbutamol
+Levolin = levosalbutamol
+Duolin = levosalbutamol + ipratropium
+Budecort = budesonide
+Foracort = formoterol + budesonide
+Seroflo = salmeterol + fluticasone
+Ascoril LS = ambroxol + levosalbutamol + guaifenesin
+Deriphyllin = etofylline + theophylline
+Wysolone, Omnacortil = prednisolone
+Medrol = methylprednisolone
+Defcort = deflazacort
+Dexona = dexamethasone
+Betnesol = betamethasone
+Pan, Pantocid, Pantop = pantoprazole
+Pan-D, Pantocid-D, Pantop-D = pantoprazole + domperidone
+Omez = omeprazole
+Omez-D = omeprazole + domperidone
+Razo, Rablet = rabeprazole
+Razo-D, Rablet-D = rabeprazole + domperidone
+Nexpro = esomeprazole
+Rantac, Aciloc, Zinetac = ranitidine
+Famocid = famotidine
+Sucrafil = sucralfate
+Emeset, Ondem, Vomikind = ondansetron
+Domstal = domperidone
+Perinorm, Reglan = metoclopramide
+Stemetil = prochlorperazine
+Cyclopam = dicyclomine + paracetamol
+Buscopan = hyoscine
+Drotin = drotaverine
+Drotin-M = drotaverine + mefenamic acid
+Duphalac = lactulose
+Imodium, Eldoper = loperamide
+Electral = ors
+Glycomet, Cetapin = metformin
+Glycomet-GP, Gluconorm-G, Gemer = metformin + glimepiride
+Amaryl = glimepiride
+Diamicron = gliclazide
+Januvia, Istavel = sitagliptin
+Janumet, Istamet = sitagliptin + metformin
+Galvus, Jalra = vildagliptin
+Galvus Met, Jalra-M = vildagliptin + metformin
+Forxiga = dapagliflozin
+Jardiance = empagliflozin
+Pioz = pioglitazone
+Lantus, Basalog = insulin glargine
+Telma, Telmikind = telmisartan
+Telma-H, Telmikind-H = telmisartan + hydrochlorothiazide
+Telma-AM, Telmikind-AM = telmisartan + amlodipine
+Telma-CT = telmisartan + chlorthalidone
+Losar, Repace = losartan
+Losar-H, Repace-H = losartan + hydrochlorothiazide
+Olmezest = olmesartan
+Cardace = ramipril
+Envas = enalapril
+Amlong, Amlokind, Stamlo = amlodipine
+Cilacar = cilnidipine
+Cilacar-T = cilnidipine + telmisartan
+Nicardia = nifedipine
+Met XL, Metolar, Betaloc = metoprolol
+Concor = bisoprolol
+Aten = atenolol
+Cardivas = carvedilol
+Nebicard = nebivolol
+Ciplar, Inderal = propranolol
+Lasix = furosemide
+Lasilactone = furosemide + spironolactone
+Dytor = torsemide
+Dytor Plus = torsemide + spironolactone
+Aldactone = spironolactone
+Atorva, Storvas, Lipicure, Tonact = atorvastatin
+Rosuvas, Rozavel, Crestor = rosuvastatin
+Monotrate = isosorbide mononitrate
+Sorbitrate = isosorbide dinitrate
+Nitrocontin = nitroglycerin
+Viagra, Manforce, Penegra = sildenafil
+Cialis, Megalis, Tadacip = tadalafil
+Thyronorm, Eltroxin, Thyrox = levothyroxine
+Neomercazole = carbimazole
+Alprax = alprazolam
+Ativan = lorazepam
+Clonotril, Lonazep, Rivotril = clonazepam
+Etilaam = etizolam
+Valium = diazepam
+Nexito, Cipralex, Stalopam = escitalopram
+Nexito Plus = escitalopram + clonazepam
+Serta, Zosert, Daxid = sertraline
+Fludac = fluoxetine
+Paxidep = paroxetine
+Tryptomer = amitriptyline
+Lyrica, Pregabid = pregabalin
+Gabapin = gabapentin
+Gabapin-NT = gabapentin + nortriptyline
+Eptoin, Dilantin = phenytoin
+Tegrital, Tegretol, Mazetol = carbamazepine
+Levipil, Levera = levetiracetam
+Valparin, Encorate, Epilex = sodium valproate
+Vertin = betahistine
+Stugeron = cinnarizine
+Urimax, Veltam = tamsulosin
+Urimax-D = tamsulosin + dutasteride
+Zyloric = allopurinol
+Febutaz, Feburic = febuxostat
+Goutnil = colchicine
+Folitrax = methotrexate
+Imuran, Azoran = azathioprine
+HCQS = hydroxychloroquine
+Shelcal = calcium + vitamin d3
+Uprise-D3, Calcirol = vitamin d3
+Nurokind = methylcobalamin
+Neurobion, Becosules = vitamin b complex
+Zincovit = multivitamin
+Limcee = vitamin c
+Evion = vitamin e
+Folvite = folic acid"""
+
+key = lambda name: name.lower().replace("-", " ")
+NAMES, CONTAINS = [], {}
+for _line in _LIST.split("\n"):
+    _brands, _inside = _line.split(" = ")
+    for _b in _brands.split(", "):
+        NAMES.append(_b)
+        CONTAINS[key(_b)] = _inside.split(" + ")
+
+# Medicines that appear only inside brands, with the group the safety rules use.
+CLASSES = {
+    "nimesulide": "NSAID", "propyphenazone": "NSAID", "codeine": "opioid", "cefotaxime": "cephalosporin", "roxithromycin": "macrolide", "clindamycin": "other antibiotic",
+    "acenocoumarol": "anticoagulant", "etizolam": "benzodiazepine", "diazepam": "benzodiazepine", "nebivolol": "beta blocker", "isosorbide dinitrate": "nitrate", "azathioprine": "immune modifier",
+    "deflazacort": "steroid", "dexamethasone": "steroid", "betamethasone": "steroid", "methylprednisolone": "steroid", "prednisolone": "steroid", "nortriptyline": "nerve pain",
+}
+SAME = {
+    "acetaminophen": "paracetamol", "amoxycillin": "amoxicillin", "clavulanic acid": "clavulanate", "potassium clavulanate": "clavulanate", "co-amoxiclav": "amoxicillin + clavulanate", "cefalexin": "cephalexin", "frusemide": "furosemide",
+    "co-trimoxazole": "cotrimoxazole", "sulfamethoxazole": "cotrimoxazole", "aciclovir": "acyclovir", "acetylsalicylic acid": "aspirin", "thyroxine": "levothyroxine", "glyceryl trinitrate": "nitroglycerin", "divalproex": "sodium valproate", "valproate": "sodium valproate",
+}
