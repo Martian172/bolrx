@@ -54,7 +54,7 @@ async function create() {
 async function agreed() {
   const p = P.patient;
   if (!set().consent || !p?.id || p.consent) return true;
-  const got = await dialog(html`<h2>Does ${p.name} agree to be recorded?</h2><p>Read this to the patient:</p><blockquote>“I would like to record our talk so that a computer can help me write your prescription. The sound goes to outside AI services over the internet. Is that all right?”</blockquote><blockquote lang="hi">“मैं हमारी बातचीत रिकॉर्ड करना चाहता/चाहती हूँ, ताकि कंप्यूटर आपका पर्चा लिखने में मदद करे। आवाज़ इंटरनेट से बाहर की AI सेवाओं को जाती है। क्या यह ठीक है?”</blockquote><p class="fine">For a child, ask the parent. BolRx notes the time and asks only once for each patient.</p><div class="row end"><button value="">No, do not record</button><button value="yes" class="primary">Yes, start recording</button></div>`);
+  const got = await dialog(html`<h2>Does ${p.name} agree to be recorded?</h2><p>Read this to the patient:</p><blockquote>“I would like to record our talk to help me write your prescription. Is that all right?”</blockquote><blockquote lang="hi">“आपका पर्चा लिखने में मदद के लिए मैं हमारी बातचीत रिकॉर्ड करना चाहता/चाहती हूँ। क्या यह ठीक है?”</blockquote><p class="fine">For a child, ask the parent. BolRx notes the time and asks only once for each patient.</p><div class="row end"><button value="">No, do not record</button><button value="yes" class="primary">Yes, start recording</button></div>`);
   if (!got) return false;
   p.consent = (await api('POST', `/patients/${p.id}/consent`, { given: true })).consent;
   return true;

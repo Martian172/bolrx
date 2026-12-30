@@ -217,7 +217,7 @@ class Consent(BaseModel):
 
 @api.post("/patients/{pid}/consent")
 async def consent(pid: str, body: Consent):
-    """The patient agreed to be recorded and to outside AI services writing the note. Who asked is in the activity list."""
+    """The patient agreed to be recorded. Who asked is in the activity list."""
     db.update("patients", pid, consent=db.now() if body.given else 0)
     return {"consent": db.get("patients", pid)["consent"]}
 
