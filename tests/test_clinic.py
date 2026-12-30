@@ -135,6 +135,7 @@ def test_assistant_suggests_but_does_not_change(client):
 
 def test_translation_is_cached_and_never_changes_numbers(client):
     v = check_in(client, "Hindi")
+    client.patch(f"/api/visits/{v['id']}", json={"lang": "Hindi"})
     texts = ["Take 1 tablet for 7 days", "BREAK 7 days", ""]
     r = client.post(f"/api/visits/{v['id']}/translate", json={"language": "Hindi", "texts": texts}).json()
     assert r["Take 1 tablet for 7 days"].startswith("[Hindi]") and "BREAK 7 days" not in r
@@ -372,3 +373,41 @@ def test_every_brand_ingredient_has_a_group():
 def test_brands_are_suggested_with_what_is_inside(client):
     rows = client.get("/api/suggest", params={"kind": "meds", "q": "augm"}).json()
     assert rows[0]["name"] == "Augmentin" and "amoxicillin" in rows[0]["what"]
+
+
+def test_new_visits_print_in_english_and_hindi(client):
+    v = check_in(client, "Both")
+    url = f"/api/visits/{v['id']}"
+    assert client.get(url).json()["lang"] == "English + Hindi"
+    calls.clear()
+    r = client.post(f"{url}/translate", json={"language": "Hindi", "texts": ["After food", "3 days", "Fever (since 3 days)", "Symptoms"]}).json()
+    assert r == {"After food": "खाने के बाद", "3 days": "3 दिन", "Fever (since 3 days)": "बुखार (3 दिन से)", "Symptoms": "लक्षण"}
+    assert not calls  # common lines never go to AI
+    assert client.get(url).json()["lang"] == "English + Hindi"  # the doctor's choice stays
+
+
+def test_fixed_hindi_prints_even_when_ai_fails(client, monkeypatch):
+    from app import ai
+
+    async def down(*_):
+        raise ai.AiError("Gemini is busy.", "busy")
+    monkeypatch.setattr(ai, "translate", down)
+    url = f"/api/visits/{check_in(client, 'Busy')['id']}/translate"
+    assert client.post(url, json={"language": "Hindi", "texts": ["After food", "Sleep on your left side"]}).json() == {"After food": "खाने के बाद"}
+    assert client.post(url, json={"language": "Hindi", "texts": ["Sleep on your left side"]}).status_code >= 400
+
+
+def test_fixed_hindi_is_exact():
+    import re
+
+    from app import hindi, medical
+    for en, hi in hindi.KNOWN.items():
+        assert re.search("[ऀ-ॿ]", hi) and sorted(re.findall(r"\d+", en)) == sorted(re.findall(r"\d+", hi)), en
+        assert hindi.same_amounts(en, hi), en
+    assert all(hindi.line(a["name"] if isinstance(a, dict) else a) for a in medical.ADVICE)
+    assert [hindi.line(x) for x in ("1 tablet", "2 tablets", "½ tablet", "5 ml", "Every 6 hours", "1 month", "No vomiting", "Cough (since 1 month, mild)")] == [
+        "1 गोली", "2 गोलियाँ", "½ गोली", "5 ml", "हर 6 घंटे में", "1 महीना", "उल्टी: नहीं", "खाँसी (1 महीने से, हल्का)"]
+    # anything not fully known is left for AI, never half translated
+    assert not any(hindi.line(x) for x in ("1-0-1", "Fever (since Diwali)", "Take 1 tablet for 7 days", "1/2 tablet", "0.5 ml", "No idea", "Tab. Dolo 650", ""))
+    assert hindi.same_amounts("Twice a day", "दिन में दो बार") and not hindi.same_amounts("Twice a day", "दिन में तीन बार")
+    assert not hindi.same_amounts("Take half a tablet", "एक गोली लें")

@@ -138,6 +138,7 @@ RX_FIELDS = [
 ]
 
 # code is ISO 639-1 (Whisper); bcp is what Gemini Transcribe expects.
+BOTH = "English + Hindi"  # prints each English line with its Hindi below it
 LANGUAGES = [{"code": c, "name": n, "bcp": b} for c, n, b in [
     ("en", "English", "en-IN"), ("hi", "Hindi", "hi-IN"), ("pa", "Punjabi", "pa-Guru-IN"), ("bn", "Bengali", "bn-IN"),
     ("mr", "Marathi", "mr-IN"), ("gu", "Gujarati", "gu-IN"), ("ta", "Tamil", "ta-IN"), ("te", "Telugu", "te-IN"),

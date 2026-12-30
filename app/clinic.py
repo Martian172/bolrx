@@ -11,8 +11,9 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
-from . import accounts, ai, assessments, brands, config, db, here, india, medical, pad, pipeline, upkeep
+from . import accounts, ai, assessments, brands, config, db, here, hindi, india, medical, pad, pipeline, upkeep
 from .common import RECORD_LIMIT, apply_to_visit, body_of, my_patient, need, own, patient_or_404
+from .templates import BOTH
 
 api = APIRouter(prefix="/api")
 DAY = r"^\d{4}-\d\d-\d\d$"
@@ -391,12 +392,18 @@ def _my_doctor():
     return here.me("doctor_id") if here.me("doctor_id") in active else active[0]
 
 
+def _print_language():
+    """A clinic that writes in English prints Hindi below each line, unless the doctor chooses otherwise."""
+    written = db.settings()["defaults"]["note_language"]
+    return BOTH if written == "English" else written
+
+
 def new_visit(patient, doctor_id="", day="", status="waiting", **more):
     day, doctor = day or db.today(), doctor_id or _my_doctor()
     vid, now = db.new_id(), db.now()
     here = status != "booked"
     db.insert("visits", id=vid, patient_id=patient["id"], doctor_id=doctor, day=day, status=status, created_at=now, token=_token(day, doctor) if here else 0,
-              arrived_at=now if here else None, started_at=now if status == "ongoing" else None, lang=db.settings()["defaults"]["note_language"], **more)
+              arrived_at=now if here else None, started_at=now if status == "ongoing" else None, lang=_print_language(), **more)
     db.open_file(patient["id"], doctor)
     return vid
 
@@ -610,9 +617,18 @@ async def translate(vid: str, body: LanguageIn):
     known = v["tr"].get(body.language, {})
     todo = [t for t in dict.fromkeys(x.strip() for x in body.texts) if t and t not in known]
     if todo:
-        known = {**known, **await ai.translate(config.keys(), todo, body.language)}
+        fixed = {t: h for t in todo if (h := hindi.line(t))} if body.language == "Hindi" else {}
+        rest, made = [t for t in todo if t not in fixed], {}
+        if rest:
+            try:  # with fixed lines in hand, a slow or busy AI must not hold up the print
+                made = await asyncio.wait_for(ai.translate(config.keys(), rest, body.language), 20 if fixed else None)
+            except (ai.AiError, TimeoutError):
+                if not fixed:
+                    raise
+        known = {**known, **fixed, **made}
         db.update("visits", vid, tr={**v["tr"], body.language: known})
-    db.update("visits", vid, lang=body.language)
+    if not (v["lang"] == BOTH and body.language == "Hindi"):
+        db.update("visits", vid, lang=body.language)
     return known
 
 
@@ -624,7 +640,7 @@ class WishIn(BaseModel):
 async def diet(vid: str, body: WishIn):
     v = one(vid)
     records = "\n".join([pad.text(v["pad"]), pipeline.patient_context(v["patient_id"], vid, 2)])
-    made = await ai.diet(config.keys(), pipeline.patient_line(v["patient"]), records.strip(), body.text, v["lang"])
+    made = await ai.diet(config.keys(), pipeline.patient_line(v["patient"]), records.strip(), body.text, "English" if v["lang"] == BOTH else v["lang"])
     db.update("visits", vid, diet=made)
     return made
 
