@@ -48,10 +48,16 @@ export function letterhead(doc, hint = '') {
   return html`<header class="lh ${p.style}"><div class="who">${c.logo ? html`<img src="${c.logo}" alt="">` : ''}<div><b>${doc?.name || hint}</b><span>${[doc?.qualification, doc?.speciality].filter(Boolean).join(', ')}</span>${doc?.reg_no ? html`<span>Reg. No. ${doc.reg_no}</span>` : ''}</div></div>
     <div class="where"><b>${c.name}</b><span>${c.address}</span><span>${c.phone}</span></div></header>`;
 }
+/** The doctor's own pad, if they use one instead of BolRx's design. */
+const ownPad = doc => doc?.paper?.on && doc.paper.at ? doc.paper : null;
+const signed = doc => html`<div class="sign">${doc?.signature ? html`<img src="${doc.signature}" alt="">` : html`<i></i>`}<b>${doc?.name}</b><span>${doc?.qualification}</span></div>`;
+export const PAGES = { A4: [210, 297], A5: [148, 210] };
 const page = (inner, doc, sign = true, after = '') => {
-  const p = set().print;
+  const p = set().print, own = ownPad(doc);
+  if (own) return html`<div class="own ${own.size} ${own.design ? '' : 'blank'}" data-size="${own.size}" style="--w:${PAGES[own.size][0]};--h:${PAGES[own.size][1]}"><img class="ownbg ${own.fill ? '' : 'top'}" src="/api/doctors/${doc.id}/paper/picture?v=${own.at}" alt="">
+    <article class="sheet ${own.size}" style="--accent:${p.color};--size:${own.text};--t:${own.top};--r:${own.right};--b:${own.bottom};--l:${own.left}">${inner}${sign && own.sign ? signed(doc) : ''}${after}</article></div>`;
   return html`<article class="sheet ${p.size}" style="--accent:${p.color};--pt:${p.text}pt">${letterhead(doc)}${inner}
-    ${sign ? html`<div class="sign">${doc?.signature ? html`<img src="${doc.signature}" alt="">` : html`<i></i>`}<b>${doc?.name}</b><span>${doc?.qualification}</span></div>` : ''}${after}<footer>${p.footer}</footer></article>`;
+    ${sign ? signed(doc) : ''}${after}<footer>${p.footer}</footer></article>`;
 };
 const patientBar = (p, day) => html`<div class="pbar"><span><b>${p.name}</b>${about(p) ? ', ' + about(p) : ''}</span><span>${p.code}${p.phone ? ' · ' + p.phone : ''}</span><span>${nice(day)}</span></div>`;
 const strokes = v => v.canvas?.length ? html`<section class="sketch"><h4>Drawing</h4>${drawing(v.canvas)}</section>` : '';
@@ -100,12 +106,13 @@ export function inWords(n) {
   const [size, name] = n >= 1e7 ? [1e7, 'crore'] : n >= 1e5 ? [1e5, 'lakh'] : n >= 1000 ? [1000, 'thousand'] : [100, 'hundred'];
   return `${inWords(Math.floor(n / size))} ${name} ${inWords(n % size)}`.trim();
 }
-export const receiptDoc = v => page(html`${patientBar(v, v.day)}<h3>Receipt</h3><p>Receipt no. ${[v.code, v.day.replaceAll('-', ''), v.token].filter(Boolean).join('-')}</p><table><tbody><tr><td>${v.service || 'Consultation'}</td><td class="num">${money(v.amount)}</td></tr><tr><td><b>Paid by ${v.pay_mode}</b></td><td class="num"><b>${money(v.amount)}</b></td></tr></tbody></table>${v.amount ? html`<p>Rupees ${inWords(v.amount)} only</p>` : ''}`, S.boot.doctors.find(d => d.id === v.doctor_id) || { name: v.doctor });
+export const receiptDoc = v => page(html`${patientBar(v, v.day)}<h3>Receipt</h3><p>Receipt no. ${[v.code, v.day.replaceAll('-', ''), v.token].filter(Boolean).join('-')}</p><table><tbody><tr><td>${v.service || 'Consultation'}</td><td class="num">${money(v.amount)}</td></tr><tr><td><b>Paid by ${v.pay_mode}</b></td><td class="num"><b>${money(v.amount)}</b></td></tr></tbody></table>${v.amount ? html`<p>Rupees ${inWords(v.amount)} only</p>` : ''}`, { ...(S.boot.doctors.find(d => d.id === v.doctor_id) || { name: v.doctor }), paper: null });
 
 export function printDoc(doc) {
   const p = set().print;
   $('#print').innerHTML = doc;
-  $('#pagesize').textContent = `@page { size: ${p.size}; margin: 12mm; }`;
+  const own = $('#print .own');
+  $('#pagesize').textContent = own ? `@page { size: ${own.dataset.size}; margin: 0; }` : `@page { size: ${p.size}; margin: 12mm; }`;
   const ready = [...document.querySelectorAll('#print img')].map(i => i.decode().catch(() => {}));
   return Promise.all(ready).then(() => print());
 }

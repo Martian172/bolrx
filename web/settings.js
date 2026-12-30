@@ -1,15 +1,16 @@
 // Settings, first-time setup, the lock screen and help.
 import { html, $, icon, api, toast, fail, formBox, confirmBox, iso, debounce } from './ui.js';
 import { S, set, pages, acts, changes, inputs, forms, leaving, go, show, head, patchSet, pickList, desk, owner, manager } from './core.js';
-import { rxDoc } from './rx.js';
+import { rxDoc, printDoc, PAGES } from './rx.js';
+import { readPad, findSpace } from './ownpad.js';
 import { testMic } from './scribe.js';
 import { staffView, loadStaff, accountView } from './online.js';
 
-const ALL = [['account', 'My account'], ['clinic', 'Clinic and doctors'], ['staff', 'Staff'], ['print', 'Prescription print'], ['pad', 'Pad'], ['scribe', 'Scribe'], ['privacy', 'Privacy and lock'], ['data', 'Data and backup'], ['help', 'Help']];
+const ALL = [['account', 'My account'], ['clinic', 'Clinic and doctors'], ['staff', 'Staff'], ['print', 'Prescription print'], ['mypad', 'My prescription pad'], ['pad', 'Pad'], ['scribe', 'Scribe'], ['privacy', 'Privacy and lock'], ['data', 'Data and backup'], ['help', 'Help']];
 const TABS = () => ALL.filter(([k]) => S.boot.online ? manager() ? !['pad', 'scribe'].includes(k) : desk() ? ['account'].includes(k) : owner() || !['staff', 'print', 'privacy', 'data'].includes(k) : !['account', 'staff'].includes(k)).map(([k, n]) => [k, k === 'clinic' && !owner() ? 'On my prescriptions' : k === 'privacy' && S.boot.online ? 'Privacy' : n]);
 let tab = 'clinic';
 pages.settings = async (sub, current) => { tab = TABS().some(t => t[0] === sub) ? sub : TABS()[0][0]; if (tab === 'staff') await loadStaff(); const about = tab === 'data' ? await api('GET', '/about') : null; if (current()) draw(about); };
-const draw = about => show(html`${head('Settings')}<div class="setpage"><nav class="subnav" aria-label="Settings">${TABS().map(([k, n]) => html`<a href="#/settings/${k}" aria-current="${tab === k ? 'page' : 'false'}">${n}</a>`)}</nav><div class="setbody">${{ clinic, print, pad, scribe, privacy, data, help, staff: staffView, account: accountView }[tab](about)}</div></div>`);
+const draw = about => show(html`${head('Settings')}<div class="setpage"><nav class="subnav" aria-label="Settings">${TABS().map(([k, n]) => html`<a href="#/settings/${k}" aria-current="${tab === k ? 'page' : 'false'}">${n}</a>`)}</nav><div class="setbody">${{ clinic, print, mypad, pad, scribe, privacy, data, help, staff: staffView, account: accountView }[tab](about)}</div></div>`);
 const redraw = () => dispatchEvent(new HashChangeEvent('hashchange'));
 
 const signature = d => d.signature ? html`<img class="logo" src="${d.signature}" alt="Signature of ${d.name}"><button data-act="signDel" data-id="${d.id}">Remove signature</button>` : html`<button data-act="signAdd" data-id="${d.id}">${icon('up')} Add signature</button>`;
@@ -30,7 +31,36 @@ const print = () => { const p = set().print, hide = k => p.hide.includes(k); ret
     ${p.header ? '' : html`<label>Empty space at the top, in mm<input type="number" min="0" max="120" data-change="prNum" data-k="top" value="${p.top}"></label>`}
     <div class="two"><label>Colour<input type="color" data-change="prText" data-k="color" value="${p.color}"></label><label>Text size<input type="number" min="8" max="16" data-change="prNum" data-k="text" value="${p.text}"></label></div><label>Line at the bottom<input data-change="prText" data-k="footer" value="${p.footer}" maxlength="200" placeholder="e.g. Clinic hours 9 am to 1 pm, closed on Sunday"></label>
     <p class="fine">Each doctor's signature is under Clinic and doctors.</p>
-    <fieldset class="ticks"><legend>Print these parts</legend>${[['history', 'Medical history'], ['symptoms', 'Symptoms'], ['vitals', 'Vitals'], ['exam', 'Examination'], ['diagnosis', 'Diagnosis'], ['tests', 'Tests'], ['advice', 'Advice'], ['canvas', 'Drawing']].map(([k, n]) => html`<label class="tick"><input type="checkbox" data-change="prHide" data-k="${k}" ${hide(k) ? '' : 'checked'}>${n}</label>`)}<label class="tick"><input type="checkbox" data-change="prNo" ${p.said_no ? 'checked' : ''}>Symptoms the patient does not have</label><label class="tick"><input type="checkbox" data-change="prGen" ${p.generic ? 'checked' : ''}>Generic name under each brand name</label></fieldset></section><div class="paper small">${rxDoc(sample())}</div></div>`; };
+    <fieldset class="ticks"><legend>Print these parts</legend>${[['history', 'Medical history'], ['symptoms', 'Symptoms'], ['vitals', 'Vitals'], ['exam', 'Examination'], ['diagnosis', 'Diagnosis'], ['tests', 'Tests'], ['advice', 'Advice'], ['canvas', 'Drawing']].map(([k, n]) => html`<label class="tick"><input type="checkbox" data-change="prHide" data-k="${k}" ${hide(k) ? '' : 'checked'}>${n}</label>`)}<label class="tick"><input type="checkbox" data-change="prNo" ${p.said_no ? 'checked' : ''}>Symptoms the patient does not have</label><label class="tick"><input type="checkbox" data-change="prGen" ${p.generic ? 'checked' : ''}>Generic name under each brand name</label></fieldset></section><div class="paper small">${rxDoc({ ...sample(), doctor: { ...S.boot.doctors[0], paper: null } })}</div></div>`; };
+
+/* ---------- A doctor's own prescription pad ---------- */
+
+let padOf = '';
+const padDoctors = () => owner() ? S.boot.doctors : S.boot.doctors.filter(d => d.id === S.boot.me.doctor_id);
+const padDoctor = () => { const all = padDoctors(); return all.find(d => d.id === padOf) || all.find(d => d.id === S.boot.me?.doctor_id) || all[0]; };
+const mypad = () => {
+  const d = padDoctor(); if (!d) return html`<section class="card"><p>Add a doctor first, under Clinic and doctors.</p></section>`;
+  const p = d.paper || {}, has = !!p.at, all = padDoctors();
+  const pick = (k, v, n) => html`<button aria-pressed="${p[k] === v}" data-act="padSet" data-k="${k}" data-v="${v}">${n}</button>`;
+  const edge = (k, n) => html`<label>${n}<input type="number" min="0" max="${k === 'left' || k === 'right' ? 100 : 200}" data-change="padNum" data-k="${k}" value="${p[k]}"></label>`;
+  return html`<div class="printset"><section class="card"><h2>Prescription format</h2>
+    ${all.length > 1 ? html`<label>Doctor<select data-change="padWho">${all.map(x => html`<option value="${x.id}" ${x.id === d.id ? 'selected' : ''}>${x.name}</option>`)}</select></label>` : ''}
+    <div class="chips"><button aria-pressed="${!p.on}" data-act="padOff">BolRx design</button><button aria-pressed="${!!p.on}" data-act="${has ? 'padOn' : 'padAdd'}">My own pad</button></div>
+    ${has ? html`<div class="row"><button data-act="padAdd">${icon('up')} Change the picture</button><button data-act="padDel">Remove it</button></div>
+      ${p.on ? html`<p class="lab">Paper</p><div class="chips">${pick('size', 'A4', 'A4')}${pick('size', 'A5', 'A5')}</div>
+      <p class="lab">The paper in my printer is</p><div class="chips">${pick('design', true, 'Plain white')}${pick('design', false, 'My printed pad')}</div><p class="fine">${p.design ? 'BolRx prints your pad and the prescription together.' : 'BolRx prints only the prescription. Your pad is shown pale here, to help you place it.'}</p>
+      <p class="lab">Distance from each edge of the paper, in mm</p><div class="edges">${edge('top', 'Top')}${edge('bottom', 'Bottom')}${edge('left', 'Left')}${edge('right', 'Right')}</div>
+      <div class="row"><button data-act="padFind">${icon('spark')} Find the empty space for me</button><button data-act="padTest">${icon('print')} Print a test page</button></div>
+      <label>Text size<input type="number" min="8" max="16" data-change="padNum" data-k="text" value="${p.text}"></label>
+      <label class="tick"><input type="checkbox" data-change="padSign" ${p.sign ? 'checked' : ''}>Print my name and signature at the end</label>
+      <p class="fine">Used for ${d.name}'s prescriptions, diet plans and notes. A long prescription goes on to a second page of the same pad. In the print window, keep the scale at 100%.</p>` : html`<p class="fine">Your pad is saved. Choose My own pad to use it again.</p>`}`
+      : html`<p>Prescriptions use BolRx's own design. To print on your own pad, add a picture of one empty page of it.</p><div class="row"><button class="primary" data-act="padAdd">${icon('up')} Add a picture of my pad</button></div><p class="fine">Use a scan, or a straight photo in good light, as JPG or PNG. If the printer gave you a PDF, open it and save it as a picture. You can go back to BolRx's design at any time.</p>`}
+  </section><div class="paper ${p.on ? 'edit' : 'small'}">${rxDoc({ ...sample(), doctor: d })}</div></div>`;
+};
+async function savePad(d, more) {
+  const { at, ...old } = d.paper;
+  S.boot.doctors = await api('PUT', `/doctors/${d.id}/paper`, { ...old, ...more }); redraw();
+}
 const pad = () => html`<section class="card"><h2>Medical history</h2>${words('conditions', 'Conditions always shown on the pad', set().conditions)}</section><section class="card"><h2>Vitals</h2><div class="ticks">${S.boot.vitals.map(v => html`<label class="tick"><input type="checkbox" data-change="vit" data-k="${v.key}" ${set().vitals.includes(v.key) ? 'checked' : ''}>${v.name}</label>`)}</div></section>`;
 const scribe = () => { const s = set(); return html`<section class="card"><h2>Your words</h2>${words('words', 'Names it should hear correctly', s.words, 'Brand names, colleagues, places. These are listened for in every recording.')}<label>How you like your notes<textarea data-input="style" rows="4" placeholder="e.g. Keep it short. Always write the duration of each symptom.">${s.style}</textarea><small>Used in every note. Pressing thumbs down on a note adds to this.</small></label></section>
   <section class="card"><h2>While recording</h2><label class="tick"><input type="checkbox" data-change="flag" data-k="live_text" ${s.live_text ? 'checked' : ''}>Show the words while you talk</label><p class="fine">Turn this off if your internet is slow. The note is the same.</p><label class="tick"><input type="checkbox" data-change="flag" data-k="chime" ${s.chime ? 'checked' : ''}>Play a sound when a note is ready</label><label class="tick"><input type="checkbox" data-change="notify" ${s.notify ? 'checked' : ''}>Show a computer notification when I am in another window</label><button data-act="micTest">${icon('mic')} Test microphone</button></section>`; };
@@ -54,13 +84,22 @@ Object.assign(inputs, { cl: el => { set().clinic[el.dataset.k] = el.value; soon(
 const pr = p => patchSet({ print: p }).then(redraw);
 Object.assign(changes, {
   svc: el => { const s = structuredClone(set().services); s[el.dataset.i][el.dataset.f] = el.dataset.f === 'price' ? Math.max(0, Math.round(Number(el.value) || 0)) : el.value; return patchSet({ services: s }); },
-  prNum: el => pr({ [el.dataset.k]: Math.min(Number(el.max), Math.max(Number(el.min), Number(el.value) || 0)) }), prText: el => pr({ [el.dataset.k]: el.value }), prHide: el => pr({ hide: el.checked ? set().print.hide.filter(x => x !== el.dataset.k) : [...set().print.hide, el.dataset.k] }), prNo: el => pr({ said_no: el.checked }), prGen: el => pr({ generic: el.checked }), upi: async el => { await patchSet({ clinic: { upi: el.value.trim() } }); toast(el.value.trim() ? 'UPI ID saved' : 'UPI ID removed'); },
+  prNum: el => pr({ [el.dataset.k]: Math.min(Number(el.max), Math.max(Number(el.min), Number(el.value) || 0)) }), prText: el => pr({ [el.dataset.k]: el.value }), prHide: el => pr({ hide: el.checked ? set().print.hide.filter(x => x !== el.dataset.k) : [...set().print.hide, el.dataset.k] }), prNo: el => pr({ said_no: el.checked }), prGen: el => pr({ generic: el.checked }),
+  padWho: el => { padOf = el.value; redraw(); }, padSign: el => savePad(padDoctor(), { sign: el.checked }),
+  padNum: el => savePad(padDoctor(), { [el.dataset.k]: Math.round(Math.min(Number(el.max), Math.max(Number(el.min), Number(el.value) || 0))) }).catch(e => { redraw(); throw e; }),
+  upi: async el => { await patchSet({ clinic: { upi: el.value.trim() } }); toast(el.value.trim() ? 'UPI ID saved' : 'UPI ID removed'); },
   vit: el => patchSet({ vitals: S.boot.vitals.map(v => v.key).filter(k => k === el.dataset.k ? el.checked : set().vitals.includes(k)) }), flag: el => patchSet({ [el.dataset.k]: el.checked }),
   notify: async el => { const ok = el.checked && await Notification.requestPermission() === 'granted'; if (el.checked && !ok) { el.checked = false; toast('The browser blocked notifications. Allow them beside the address bar.'); } await patchSet({ notify: ok }); },
   lockMin: el => patchSet({ lock_minutes: Number(el.value) }), audioDays: async el => { await patchSet({ audio_days: Number(el.value) }); toast('Saved'); },
 });
 Object.assign(acts, {
   pr: el => pr(el.dataset.k === 'header' ? { header: false, top: set().print.top || 40 } : el.dataset.k === 'style' ? { header: true, style: el.dataset.v } : { [el.dataset.k]: el.dataset.v }), micTest: testMic,
+  padOff: () => { const d = padDoctor(); return d.paper?.on ? savePad(d, { on: false }) : undefined; }, padOn: () => savePad(padDoctor(), { on: true }),
+  padSet: async el => { const d = padDoctor(), v = el.dataset.v; if (el.dataset.k === 'design') return savePad(d, { design: v === 'true' }); const got = await placePad(d, v); return savePad(d, { size: v, ...got }); },
+  padFind: async () => { const d = padDoctor(), { found, ...space } = await placePad(d, d.paper.size); await savePad(d, space); toast(found ? 'Found the empty space. Check it in the preview.' : 'No clear empty space was found. Set the four edges yourself.'); },
+  padTest: () => printDoc(rxDoc({ ...sample(), doctor: padDoctor() })),
+  padDel: async () => { const d = padDoctor(); if (await confirmBox('Remove this pad?', `${d.name}'s prescriptions will print in BolRx's design again.`, 'Remove')) { S.boot.doctors = await api('DELETE', `/doctors/${d.id}/paper`); redraw(); } },
+  padAdd: () => { const d = padDoctor(), i = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp' }); i.onchange = () => i.files[0] && takePad(d, i.files[0]).catch(fail); i.click(); },
   svcAdd: async () => { await patchSet({ services: [...set().services, { name: 'New service', price: 0 }] }); redraw(); }, svcDel: async el => { await patchSet({ services: set().services.filter((_, i) => i !== Number(el.dataset.i)) }); redraw(); },
   docEdit: async el => { const d = S.boot.doctors.find(x => x.id === el.dataset.id) || {}; const got = await formBox(html`<h2>${d.id ? 'Edit doctor' : 'Add a doctor'}</h2><div class="fields"><label class="wide">Name<input name="name" value="${d.name}" required maxlength="120" placeholder="Dr Asha Rao"></label><label>Qualification<input name="qualification" value="${d.qualification}" placeholder="MBBS, MD"></label><label>Speciality<input name="speciality" value="${d.speciality}"></label><label>Registration number<input name="reg_no" value="${d.reg_no}"></label></div><div class="row end"><button value="" formnovalidate>Cancel</button><button value="ok" class="primary">Save</button></div>`); if (got) { S.boot.doctors = await api(d.id ? 'PUT' : 'POST', '/doctors' + (d.id ? '/' + d.id : ''), got); redraw(); } },
   docDel: async el => { const d = S.boot.doctors.find(x => x.id === el.dataset.id); if (await confirmBox(`Remove ${d.name}?`, 'Old prescriptions keep the name. New visits cannot be given to this doctor.', 'Remove')) { S.boot.doctors = await api('DELETE', '/doctors/' + d.id); redraw(); } },
@@ -70,6 +109,15 @@ Object.assign(acts, {
   passOff: async () => { const got = await formBox(html`<h2>Remove the passcode?</h2><p>Anyone who can use this computer will be able to open patient records.</p><label>Current passcode<input type="password" name="current" required autocomplete="current-password"></label><div class="row end"><button value="" formnovalidate>Cancel</button><button value="ok" class="danger">Remove passcode</button></div>`); if (got) { await api('PUT', '/lock', { ...got, passcode: '' }); S.boot.passcode = false; dispatchEvent(new Event('shell')); redraw(); } },
   exDel: async () => { if (await confirmBox('Remove the example patients?', 'Anything you added to these two patients is deleted too.', 'Remove')) { await api('DELETE', '/examples'); S.boot.examples = false; toast('Example patients removed'); redraw(); } },
 });
+const placePad = async (d, size) => findSpace(await readPad(await (await fetch(`/api/doctors/${d.id}/paper/picture?v=${d.paper.at}`)).blob()), PAGES[size]);
+async function takePad(d, file) {
+  let pic; try { pic = await readPad(file); } catch { return toast('This picture could not be read. Use a JPG or PNG. If your pad is a PDF, save it as a picture first.'); }
+  toast('Adding your pad');
+  S.boot.doctors = await api('POST', `/doctors/${d.id}/paper/picture`, await new Promise(done => pic.toBlob(done, 'image/jpeg', .88)));
+  const now = S.boot.doctors.find(x => x.id === d.id), { found, ...space } = findSpace(pic, PAGES[now.paper.size]);
+  await savePad(now, { on: true, ...space });
+  toast(found ? 'Your pad is ready. Check the empty space in the preview.' : 'Your pad is added. Set the four edges so the text does not cover your design.');
+}
 async function shrink(file) { const b = await createImageBitmap(file), k = Math.min(1, 420 / Math.max(b.width, b.height)), c = Object.assign(document.createElement('canvas'), { width: Math.round(b.width * k), height: Math.round(b.height * k) }); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); return c.toDataURL('image/png'); }
 const saveImg = async (k, src) => { await patchSet({ clinic: { [k]: src } }); redraw(); };
 const saveSign = async (id, src) => { const d = S.boot.doctors.find(x => x.id === id); S.boot.doctors = await api('PUT', '/doctors/' + id, { name: d.name, qualification: d.qualification, speciality: d.speciality, reg_no: d.reg_no, signature: src }); redraw(); };
