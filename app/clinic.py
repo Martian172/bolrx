@@ -58,6 +58,67 @@ async def remove_doctor(did: str):
     return db.doctors()
 
 
+# ---------- A doctor's own prescription pad ----------
+
+PAGE = {"A4": (210, 297), "A5": (148, 210)}  # mm
+PAPER_LIMIT = 3 * 1024 * 1024
+
+
+class PaperIn(BaseModel):
+    """The empty part of the pad, in mm from each edge, and what is printed on it."""
+    on: bool = True
+    size: Literal["A4", "A5"] = "A4"
+    top: int = Field(50, ge=0, le=200)
+    bottom: int = Field(25, ge=0, le=200)
+    left: int = Field(12, ge=0, le=100)
+    right: int = Field(12, ge=0, le=100)
+    text: int = Field(11, ge=8, le=16)
+    design: bool = True  # False when the paper in the printer already has the design on it
+    fill: bool = True  # False when the picture has another shape than the page, such as only the top of the pad
+    sign: bool = True
+
+
+@api.put("/doctors/{did}/paper")
+async def edit_paper(did: str, body: PaperIn):
+    _own_or_owner(did)
+    old = need(db.get("doctors", did), "This doctor")["paper"]
+    if body.on and not old.get("at"):
+        raise HTTPException(409, "Add a picture of your pad first.")
+    width, height = PAGE[body.size]
+    if width - body.left - body.right < 80 or height - body.top - body.bottom < 60:
+        raise HTTPException(422, "The space for writing is too small. Make the edges smaller.")
+    db.update("doctors", did, paper={"at": old.get("at", 0), **body.model_dump()})
+    return db.doctors()
+
+
+@api.post("/doctors/{did}/paper/picture")
+async def add_paper(did: str, request: Request):
+    _own_or_owner(did)
+    d = need(db.get("doctors", did), "This doctor")
+    data = await body_of(request, PAPER_LIMIT, "This picture")
+    mime = _kind(data)
+    if not (mime or "").startswith("image/"):
+        raise HTTPException(415, "Use a picture of your pad (JPG, PNG or WebP).")
+    db.run("INSERT OR REPLACE INTO papers VALUES (?, ?, ?)", did, mime, data)
+    db.update("doctors", did, paper={**PaperIn(on=False).model_dump(), **d["paper"], "at": db.now()})
+    return db.doctors()
+
+
+@api.get("/doctors/{did}/paper/picture")
+async def paper_picture(did: str):
+    p = need(db.one("SELECT mime, data FROM papers WHERE doctor_id = ?", did), "This picture")
+    return Response(p["data"], media_type=p["mime"], headers={"Content-Disposition": "inline"})
+
+
+@api.delete("/doctors/{did}/paper")
+async def remove_paper(did: str):
+    _own_or_owner(did)
+    need(db.get("doctors", did), "This doctor")
+    db.run("DELETE FROM papers WHERE doctor_id = ?", did)
+    db.update("doctors", did, paper={})
+    return db.doctors()
+
+
 # ---------- Colleagues. Doctors of one clinic do not see each other's patients unless one of these is used. ----------
 
 class ToDoctor(BaseModel):

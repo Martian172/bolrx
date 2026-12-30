@@ -411,3 +411,25 @@ def test_fixed_hindi_is_exact():
     assert not any(hindi.line(x) for x in ("1-0-1", "Fever (since Diwali)", "Take 1 tablet for 7 days", "1/2 tablet", "0.5 ml", "No idea", "Tab. Dolo 650", ""))
     assert hindi.same_amounts("Twice a day", "दिन में दो बार") and not hindi.same_amounts("Twice a day", "दिन में तीन बार")
     assert not hindi.same_amounts("Take half a tablet", "एक गोली लें")
+
+
+def test_a_doctor_can_print_on_their_own_pad(client):
+    d = client.get("/api/boot").json()["doctors"][0]
+    url = f"/api/doctors/{d['id']}/paper"
+    assert d["paper"] == {}  # BolRx's design, until the doctor chooses otherwise
+    assert client.put(url, json={"on": True}).status_code == 409  # no picture yet
+    assert client.post(f"{url}/picture", content=b"%PDF-1.7").status_code == 415
+    assert client.post(f"{url}/picture", content=b"<svg onload=alert(1)>").status_code == 415
+    assert client.post(f"{url}/picture", content=PNG + b"0" * 3 * 1024 * 1024).status_code == 413
+    p = client.post(f"{url}/picture", content=PNG).json()[0]["paper"]
+    assert p["at"] and not p["on"]  # adding a picture alone changes nothing
+    p = client.put(url, json={"on": True, "top": 62, "bottom": 30, "left": 45, "right": 10, "design": False}).json()[0]["paper"]
+    assert (p["on"], p["top"], p["left"], p["design"], p["size"]) == (True, 62, 45, False, "A4") and p["at"]
+    f = client.get(f"{url}/picture")
+    assert f.content == PNG and f.headers["content-type"] == "image/png"
+    assert client.get(f"/api/visits/{check_in(client, 'Pad')['id']}").json()["doctor"]["paper"]["on"]
+    assert client.put(url, json={"top": 200, "bottom": 90}).status_code == 422 and client.put(url, json={"size": "A5", "left": 60, "right": 40}).status_code == 422
+    client.put(f"/api/doctors/{d['id']}", json={"name": d["name"]})
+    assert client.get("/api/boot").json()["doctors"][0]["paper"]["on"]  # editing the name keeps the pad
+    assert client.delete(url).json()[0]["paper"] == {} and client.get(f"{url}/picture").status_code == 404
+    assert client.put("/api/doctors/nobody/paper", json={}).status_code == 404

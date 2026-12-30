@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS doctor_files (patient_id TEXT NOT NULL REFERENCES pat
   summary TEXT NOT NULL DEFAULT 'null', PRIMARY KEY (patient_id, doctor_id));
 CREATE TABLE IF NOT EXISTS shares (patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE CASCADE, from_doctor TEXT NOT NULL, to_doctor TEXT NOT NULL, at INTEGER NOT NULL,
   PRIMARY KEY (patient_id, from_doctor, to_doctor));
+CREATE TABLE IF NOT EXISTS papers (doctor_id TEXT PRIMARY KEY REFERENCES doctors(id), mime TEXT NOT NULL, data BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS ai_use (day TEXT NOT NULL, service TEXT NOT NULL, times INTEGER NOT NULL, PRIMARY KEY (day, service));
 """
 
@@ -85,6 +86,8 @@ def prepare(d):
             d.execute("UPDATE doctors SET signature = ? WHERE id = (SELECT id FROM doctors WHERE active = 1 ORDER BY created_at, rowid LIMIT 1)", (json.loads(saved[0])["signature"],))
         if saved:
             d.execute("UPDATE settings SET value = ? WHERE key = 'print'", (json.dumps(look, ensure_ascii=False),))
+    if "paper" not in has("doctors"):  # how a doctor's own prescription pad is used. The picture of it is in papers.
+        d.execute("ALTER TABLE doctors ADD COLUMN paper TEXT NOT NULL DEFAULT '{}'")
     d.executescript("CREATE INDEX IF NOT EXISTS records_visit ON records(visit_id); CREATE INDEX IF NOT EXISTS records_patient ON records(patient_id);")
     if "consent" not in has("patients"):
         d.execute("ALTER TABLE patients ADD COLUMN consent INTEGER NOT NULL DEFAULT 0")
@@ -153,7 +156,7 @@ def files():
     return _store().files
 
 
-JSON_COLUMNS = {"options", "linked", "files", "transcript", "suggested", "sections", "checks", "pad", "history", "tags", "canvas", "diet", "tr", "summary",
+JSON_COLUMNS = {"paper", "options", "linked", "files", "transcript", "suggested", "sections", "checks", "pad", "history", "tags", "canvas", "diet", "tr", "summary",
                 "rounds", "answers", "row"}
 
 

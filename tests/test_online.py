@@ -195,6 +195,12 @@ def test_doctors_do_not_run_the_clinic(client, clinic):
     assert doc.put(f"/api/doctors/{mine['id']}", json={"name": "Dr Two", "signature": sign}).status_code == 200
     assert doc.put(f"/api/doctors/{mine['id']}", json={"name": "Dr Two", "signature": "javascript:x"}).status_code == 422
     assert {d["name"]: d["signature"] for d in owner.get("/api/boot").json()["doctors"]} == {"Dr Owner": "", "Dr Two": sign}
+    picture = b"\x89PNG\r\n\x1a\n" + b"0" * 40
+    assert doc.post(f"/api/doctors/{mine['id']}/paper/picture", content=picture).status_code == 200
+    assert doc.put(f"/api/doctors/{mine['id']}/paper", json={"on": True}).status_code == 200
+    assert owner.get(f"/api/doctors/{mine['id']}/paper/picture").content == picture
+    for bad in (doc.post(f"/api/doctors/{other['id']}/paper/picture", content=picture), doc.put(f"/api/doctors/{other['id']}/paper", json={}), doc.delete(f"/api/doctors/{other['id']}/paper")):
+        assert bad.status_code == 403
     doc.patch("/api/settings", json={"style": "Short notes", "mic": "abc"})  # personal
     assert doc.get("/api/boot").json()["settings"]["style"] == "Short notes" and owner.get("/api/boot").json()["settings"]["style"] == ""
 
