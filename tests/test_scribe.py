@@ -312,3 +312,45 @@ def test_a_misheard_brand_name_is_questioned_not_changed():
         assert medical.nearest(fine) == "", fine
     got = pad.from_ai({"meds": [{"name": "Shalkal 500", "said": "Shalkal 500 once a day"}]}, "Shalkal 500 once a day")[0]["meds"][0]
     assert got["name"] == "Shalkal 500" and "Did you mean Shelcal?" in got["unsure"]
+
+
+def _written(said, dose="1 tablet", frequency="1-0-1", duration="", quote="", rest=" aur paani zyada piyo"):
+    from app import pad
+    whole = "bukhar 5 din se hai. " + said + rest
+    row = {"name": "Tab. Dolo 650", "dose": dose, "frequency": frequency, "duration": duration, "said": quote or said}
+    return pad.from_ai({"meds": [row]}, whole, second=whole)[0]["meds"][0].get("unsure", "")
+
+
+@pytest.mark.parametrize("said, dose, frequency, duration", [
+    ("Dolo 650 twice a day for 3 days", "1 tablet", "1-0-1", "5 days"),
+    ("Dolo 650 twice a day for 3 days", "1 tablet", "1-1-1", "3 days"),
+    ("डोलो 650 दिन में दो बार तीन दिन तक", "1 tablet", "1-0-1", "5 days"),
+    ("Dolo 650 subah shaam ek hafta", "1 tablet", "1-0-1", "1 month"),
+    ("Dolo 650 once a week for 1 month", "1 tablet", "Once a day", "1 month"),
+    ("Dolo 650 ek goli raat ko", "2 tablets", "0-0-1", ""),
+    ("Dolo 650 ek goli raat ko", "1 tablet", "1-0-0", ""),
+    ("Dolo 650 5 ml twice a day", "10 ml", "1-0-1", ""),
+])
+def test_a_number_the_ai_changed_is_marked(said, dose, frequency, duration):
+    """Both listeners heard it right, and the note still says something else."""
+    assert "something else was heard" in _written(said, dose, frequency, duration)
+
+
+@pytest.mark.parametrize("said, dose, frequency, duration", [
+    ("Dolo 650 din mein do baar teen din", "1 tablet", "BD", "3 days"),
+    ("Dolo 650 one tablet thrice daily for one week", "1 tablet", "1-1-1", "7 days"),
+    ("Dolo 650 bd x5d", "1 tablet", "1-0-1", "5 days"),
+    ("Dolo 650 every 8 hours for 2 days", "1 tablet", "1-1-1", "2 days"),
+    ("Dolo 650 रोज़ रात को एक गोली एक महीने तक", "1 tablet", "0-0-1", "1 month"),
+    ("Dolo 650 hafte mein ek baar 4 hafte", "1 tablet", "Once a week", "4 weeks"),
+    ("Dolo 650 only when fever comes", "1 tablet", "Only when needed", ""),
+    ("Dolo 650 mg at bedtime for five days", "1 tablet", "0-0-1", "5 days"),
+    ("Dolo 650 மூன்று நாட்கள்", "1 tablet", "", "3 days"),
+])
+def test_the_same_dose_in_other_words_is_not_marked(said, dose, frequency, duration):
+    assert _written(said, dose, frequency, duration) == ""
+
+
+def test_a_short_quote_does_not_hide_a_changed_number():
+    assert _written("Dolo 650 twice a day for 3 days", duration="5 days", quote="Dolo 650")
+    assert not _written("Dolo 650 twice a day for 3 days", duration="3 days", quote="Dolo 650")

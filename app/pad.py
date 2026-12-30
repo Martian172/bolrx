@@ -195,6 +195,97 @@ def doubted(said, first, found):
     return f"{n} {unit}{'' if n == '1' or unit == 'ml' else 's'}" if unit else hit
 
 
+# ---------- A medicine line against the words it was taken from ----------
+
+MORE = """11 eleven gyarah gyaarah ग्यारह|14 fourteen chaudah चौदह|18 eighteen atharah अठारह|21 twentyone ikkis इक्कीस|25 pachees pachis पच्चीस|45 paintalis पैंतालीस|60 sixty saath साठ|90 ninety nabbe नब्बे
+day d रोज़ाना|week wk wks|month mth mths|hour hr hrs ghante ghanta ghanton घंटे घंटा घंटों घण्टे"""
+MORE = {w.replace("\u093c", ""): line.split()[0] for line in re.split(r"[|\n]", MORE) for w in line.split()}
+SLOTS = {w: line.split()[0] for line in """morning subah subha savere सुबह सवेरे breakfast|noon afternoon dopahar dopeher dophar दोपहर lunch|evening shaam sham शाम
+night raat raatko रात bedtime dinner sote सोते""".replace("\n", "|").split("|") for w in line.split()}
+PER = r"(day|week|month)"
+IN = r"(?:mein|main|me|mai|में|मे)"
+TIMES = r"(?:times?|baar|bar|बार|टाइम|दफा|dafa)"
+OFTEN = [rf"\b(\d) (?:{TIMES} )?(?:in )?(?:1|per|every|each|har|हर) {PER}\b", rf"\b{PER} {IN} (\d)\b", rf"\b(\d) (?:{TIMES} )?(daily|weekly|monthly)\b"]
+DOSE = """tablet tablets tab tabs goli goliyan golian गोली गोलियां गोलियाँ capsule capsules cap caps कैप्सूल|ml|mg|spoon spoons teaspoon teaspoons tsp chammach chamach चम्मच|drop drops boond बूंद बूँद
+puff puffs पफ|sachet sachets|unit units यूनिट"""
+DOSE = {w: line.split()[0] for line in re.split(r"[|\n]", DOSE) for w in line.split()}
+
+
+def _line(text):
+    """Like _plain, and also reads the short forms doctors type, such as "x5d"."""
+    return " ".join(MORE.get(w, w) for w in _plain(re.sub(r"\bx\s*(?=\d)", " ", text.lower())))
+
+
+def _often(text):
+    """{(how many times, "day" or "week" or "month")} said in this text, and the text without those words."""
+    out, rest = set(), text
+    for m in re.finditer(r"\b(?:every|har|हर) (\d+) hour\b", rest):
+        if 0 < int(m[1]) <= 24:
+            out.add((24 // int(m[1]), "day"))
+    for rule in OFTEN:
+        for m in re.finditer(rule, rest):
+            a, b = m.groups()
+            n, per = (a, b) if a.isdigit() else (b, a)
+            out.add((int(n), {"daily": "day", "weekly": "week", "monthly": "month"}.get(per, per)))
+        rest = re.sub(rule, " ", rest)
+    for m in re.finditer(r"\b[0-3](?: [0-3]){2,3}\b", rest):  # 1-0-1
+        out.add((sum(x != "0" for x in m[0].split()), "day"))
+    for w in rest.split():
+        plain = HOW_OFTEN.get(w) if w in ("bd", "bid", "bds", "tds", "tid", "qid", "qds", "od", "qd", "hs") else None
+        if plain:
+            out.add((1 if plain == "Once a day" else sum(x != "0" for x in plain.split("-")), "day"))
+    if not out:
+        out = {(int(n), "day") for n in re.findall(rf"\b([2-6]) {TIMES}\b", rest)}
+    if not out and (parts := {SLOTS[w] for w in rest.split() if w in SLOTS}):
+        out = {(len(parts), "day")}
+    return out, rest
+
+
+def _lengths(text):
+    """Every length of time in days. "A week" and "1 week" and "7 days" are the same."""
+    out, words = set(), text.split()
+    for i, w in enumerate(words):
+        if w in ("day", "week", "month"):
+            n = words[i - 1] if i and re.fullmatch(r"\d{1,3}", words[i - 1]) else "1" if w != "day" else ""
+            if n:
+                out.add(int(n) * {"day": 1, "week": 7, "month": 30}[w])
+    return out
+
+
+def _doses(text):
+    words = [DOSE.get(w, w) for w in text.split()]
+    return {(float(n), unit) for n, unit in zip(words, words[1:]) if unit in DOSE.values() and re.fullmatch(r"\d+(\.\d+)?", n)}
+
+
+def differs(m, source):
+    """The part of a medicine line that is not what was said, or "". The AI can write another number than the one it quotes."""
+    said, whole = _line(_s(m.get("said"))), _line(source)
+    if not said:
+        return ""
+    at = whole.find(said)
+    near = " ".join(whole[at + len(said):].split()[:20]) if at >= 0 else ""  # a short quote stops before the days
+
+    def wrong(find, written):
+        want = find(_line(written))
+        heard_here = find(said) or find(near)
+        return bool(want and heard_here and not want & heard_here)
+
+    often, length, dose = _s(m.get("frequency")), _s(m.get("duration")), _s(m.get("dose"))
+    if wrong(lambda t: _often(t)[0], HOW_OFTEN.get(often.lower().replace(".", ""), often)):
+        return often
+    times = re.fullmatch(r"(\S)-(\S)-(\S)", HOW_OFTEN.get(often.lower().replace(".", ""), often))  # "at night" is not 1-0-0
+    heard_at = {"night" if x == "evening" else x for x in (SLOTS.get(w) for w in said.split()) if x}
+    if times and heard_at and len(heard_at) == sum(x != "0" for x in times.groups()) and heard_at != {x for x, n in zip(("morning", "noon", "night"), times.groups()) if n != "0"}:
+        return often
+    if wrong(lambda t: _lengths(_often(t)[1]), length):
+        return length
+    readable = all("LATIN" in (n := unicodedata.name(c, "")) or "DEVANAGARI" in n for c in whole if c.isalpha())
+    if readable and (want := _lengths(_line(length))) and not want & _lengths(whole):
+        return length
+    # "10 mg" and "1 tablet" can both be true, so only the same kind of amount is compared.
+    return dose if any(wrong(lambda t: {n for n, u in _doses(t) if u == unit}, dose) for _, unit in _doses(_line(dose))) else ""
+
+
 FORMS = {"tablet": "Tab.", "tablets": "Tab.", "tab": "Tab.", "capsule": "Cap.", "capsules": "Cap.", "cap": "Cap.", "syrup": "Syp.", "syp": "Syp.", "injection": "Inj.", "inj": "Inj."}
 
 
@@ -226,6 +317,8 @@ def from_ai(raw, source, day=None, second=""):
                 missing = [n for n in re.findall(r"\d+(?:\.\d+)?", row.get("name") or "") if n not in digits]
                 if missing:
                     row["unsure"] = f"The strength ({', '.join(missing)}) was not heard clearly. Please confirm."
+            if part == "meds" and not row.get("unsure") and (odd := differs(row, source)):
+                row["unsure"] = f"This line says “{odd}”, but something else was heard. Please confirm."
             if not row.get("unsure") and (odd := doubted(row["said"], source, found)):
                 row["unsure"] = f"“{odd}” was not heard clearly. Please confirm."
     for row in raw.get("meds") or []:
