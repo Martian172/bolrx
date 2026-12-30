@@ -121,7 +121,7 @@ python -m venv .venv
 .venv/bin/python -m pytest
 ```
 
-On Windows, use `.venv\Scripts\` in place of `.venv/bin/`. The 111 tests use a stand-in AI, so they need no keys and send nothing out.
+On Windows, use `.venv\Scripts\` in place of `.venv/bin/`. The 129 tests use a stand-in AI, so they need no keys and send nothing out.
 
 ## Project layout
 
