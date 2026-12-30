@@ -166,4 +166,8 @@ dialog { border: 0; border-radius: 16px; padding: 0; width: min(520px, calc(100v
 /* QR codes, the generic name under a brand, and the words read to a patient */
 .qr { display: block; margin: 12px auto 4px; background: #fff; border-radius: 8px; }
 .sheet .generic { display: block; text-transform: uppercase; }
+/* Hindi below each English line */
+.sheet .hi { display: block; color: #31504a; font-size: .95em; font-weight: 400; } .sheet h4 .hi, .sheet th .hi { display: inline; } .sheet .allergy .hi { color: inherit; } .sheet .key .hi { color: inherit; }
 blockquote { margin: 10px 0; padding: 10px 14px; border-left: 3px solid var(--accent, #0b6b5d); background: rgb(11 107 93 / 6%); border-radius: 0 8px 8px 0; }
+.sheet:has(.hi) { line-height: 1.32; } .sheet:has(.hi) section { margin-top: .5em; } .sheet:has(.hi) .sign { margin-top: 1em; } .sheet:has(.hi) td { padding-block: .25em; }
+.sheet section:has(+ .sign) { break-after: avoid; }

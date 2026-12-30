@@ -1,7 +1,7 @@
 // One visit: the prescription pad with its tabs, the side panel and the finish bar.
 import { html, $, $$, icon, api, toast, fail, dialog, formBox, confirmBox, menu, money, nice, plus, iso, time, day, dayIn, about, initials, debounce, prose, copyText } from './ui.js';
 import { S, set, pages, acts, changes, inputs, forms, leaving, go, show, avatar, example, empty, pickList, editPatient, speakInto } from './core.js';
-import { PARTS, rowText, padText, vitalsText, bmi, rxDoc, dietDoc, noteDoc, printDoc, patientTexts, shareText, waNumber, drawing, bodyShape } from './rx.js';
+import { PARTS, rowText, padText, vitalsText, bmi, rxDoc, dietDoc, noteDoc, printDoc, patientTexts, BOTH, otherLang, shareText, waNumber, drawing, bodyShape } from './rx.js';
 import { vitalInputs, payBox, pickFiles, sendFile } from './queue.js';
 import { drawScribe, useVisit, recordNow } from './scribe.js';
 
@@ -273,19 +273,23 @@ forms.askPad = async f => {
 
 function drawBar() {
   const el = $('#finish'); if (!el) return;
-  const langs = ['English', ...S.boot.languages.map(l => l.name).filter(n => n !== 'English')];
+  const langs = [BOTH, 'English', ...S.boot.languages.map(l => l.name).filter(n => n !== 'English')];
   el.innerHTML = html`${locked() ? '' : html`<button class="ghost" data-act="vClear">Clear</button><button class="ghost" data-act="vSets">${icon('star')} Saved sets</button>`}<label class="ghost">Patient's language ${html`<select data-change="lang" aria-label="Patient's language">${langs.map(l => html`<option ${l === V.lang ? 'selected' : ''}>${l}</option>`)}</select>`}</label><span class="grow"></span>
     <button class="ghost" data-act="vPreview">${icon('page')} Preview</button><button class="ghost" data-act="vPrint">${icon('print')} Print</button>${locked() ? html`<a class="btn light" href="#/queue">Back to queue</a>` : html`<button class="light" data-act="vFinish">${icon('check')} Finish</button>`}`;
 }
+const asked = {};
 async function translated() {
   await flush();
   if (V.lang === 'English') return;
-  const known = V.tr?.[V.lang] || {}, need = patientTexts(V.pad).filter(t => !known[t]);
+  const v = V, to = otherLang(v.lang), known = v.tr?.[to] || {}, tried = asked[v.id + to] ??= {};
+  const need = patientTexts(v).filter(t => !known[t] && !(Date.now() - tried[t] < 60000));  // a line that just failed is not asked for again at once
   if (!need.length) return;
-  toast(`Translating into ${V.lang}`);
-  const v = V, got = await api('POST', `/visits/${v.id}/translate`, { language: v.lang, texts: need });
-  v.tr = { ...v.tr, [v.lang]: got };
-  if (need.some(t => !got[t])) toast('Some lines could not be translated safely, so they stay in English.');
+  toast(`Translating into ${to}`);
+  const got = await api('POST', `/visits/${v.id}/translate`, { language: to, texts: need });
+  v.tr = { ...v.tr, [to]: got };
+  const left = need.filter(t => !got[t]);
+  for (const t of left) tried[t] = Date.now();
+  if (left.length) toast(`Some lines could not be put into ${to} safely, so they stay in English.`);
 }
 /** If translating fails, the English prescription is still available. */
 const ready = () => translated().catch(e => { toast(`${e.message} Showing English for now.`); });
