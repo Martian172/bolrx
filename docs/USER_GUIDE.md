@@ -93,6 +93,15 @@ The data folder is `%LOCALAPPDATA%\BolRx\data` on Windows and `~/.bolrx/data` el
 
 **Language of the prescription.** New visits print in English + Hindi. To change one visit, use **Patient's language** at the bottom of the pad. Check the Hindi in the preview before you print. A line that could not be translated safely stays in English. WhatsApp messages follow the same choice. If the clinic's notes are written in another language, new visits print in that language.
 
+**Printing on your own pad.** BolRx's design is used until you change it. Each doctor can choose their own pad:
+
+1. Open **Settings**, then **My prescription pad**, and press **Add a picture of my pad**. Use a scan, or a straight photo in good light, of one empty page (JPG or PNG).
+2. BolRx finds the empty part of the page. The dashed line in the preview shows where the prescription will go. Change the four numbers if it is not right.
+3. Choose the paper size, and what is in the printer: **Plain white** prints your pad and the prescription together, **My printed pad** prints only the prescription.
+4. Press **Print a test page**, and keep the scale at 100% in the print window.
+
+It is used for prescriptions, diet plans and notes. Receipts keep BolRx's design. Press **BolRx design** to go back.
+
 With only a Groq key, one recording can be about 13 minutes long in English and about 5 minutes in Hindi. With Gemini there is no such limit in practice for a normal visit. If Gemini is slow or busy, BolRx moves on to the next model by itself.
 
 To try things without talking, `samples/` has a made-up recording (`visit.wav`) and a made-up lab report (`lab-report.png`).

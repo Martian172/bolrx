@@ -41,6 +41,8 @@ An AI medical scribe and clinic app for doctors and small clinics in India.
 
 **Prescriptions in English and Hindi:** each English line has its Hindi just below it, so the chemist and the patient can both read it. Medicine names stay in English. Common lines use fixed Hindi. AI translates the rest, and a line whose numbers do not match is printed in English only.
 
+**Your own prescription pad:** a doctor can add a picture of their pad, and prescriptions print on it. BolRx finds the empty part of the page and keeps the text inside it, on every page. It works on plain paper and on pads that are already printed. BolRx's own design stays the default.
+
 ## Screenshots
 
 > **Everything in these pictures is made up:** the patients, doctors, clinics, phone numbers and prescriptions. The prescription is a sample only. It is not valid and must not be used to get or take any medicine.
@@ -51,6 +53,8 @@ An AI medical scribe and clinic app for doctors and small clinics in India.
 
 <div align="center">
 <img src="docs/images/prescription.png" width="560" alt="A printed prescription with Hindi below each English line, marked as a sample with made-up data">
+
+<img src="docs/images/own-pad.png" width="760" alt="Settings for printing on the doctor's own pad, with a made-up sample pad">
 <br><em>Sample only. Not a real prescription.</em>
 
 <img src="docs/images/phone.png" width="280" alt="The queue on a narrow screen">
@@ -117,7 +121,7 @@ python -m venv .venv
 .venv/bin/python -m pytest
 ```
 
-On Windows, use `.venv\Scripts\` in place of `.venv/bin/`. The 110 tests use a stand-in AI, so they need no keys and send nothing out.
+On Windows, use `.venv\Scripts\` in place of `.venv/bin/`. The 111 tests use a stand-in AI, so they need no keys and send nothing out.
 
 ## Project layout
 
