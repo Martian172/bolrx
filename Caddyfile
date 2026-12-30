@@ -1,0 +1,8 @@
+# Gets and renews the https certificate by itself.
+{$BOLRX_HOST} {
+	encode gzip
+	request_body {
+		max_size 16MB
+	}
+	reverse_proxy app:4800
+}

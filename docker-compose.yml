@@ -1,0 +1,25 @@
+# BolRx online, with https. See DEPLOY.md.
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      BOLRX_HOST: ${BOLRX_HOST:?Put BOLRX_HOST in .env, for example clinic.example.com}
+      BOLRX_PORT: "4800"
+    volumes: [data:/data]
+    restart: unless-stopped
+    stop_grace_period: 50s  # lets notes that are being written finish
+    logging: { options: { max-size: 10m, max-file: "3" } }
+
+  https:
+    image: caddy:2-alpine
+    environment:
+      BOLRX_HOST: ${BOLRX_HOST}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "certificates:/data"]
+    depends_on: [app]
+    restart: unless-stopped
+
+volumes:
+  data:          # every clinic's records
+  certificates:
