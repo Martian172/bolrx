@@ -14,6 +14,7 @@ import httpx
 
 from . import db
 from .pad import VITALS, text as pad_text
+from .hindi import same_amounts
 from .templates import LANGUAGES, VOCAB
 
 GEMINI = os.getenv("GEMINI_BASE", "https://generativelanguage.googleapis.com")
@@ -589,7 +590,8 @@ async def translate(keys, texts, language):
     out = {}
     for line in r.get("lines") or []:
         i = line.get("id", -1)
-        if 0 <= i < len(texts) and line.get("text", "").strip() and numbers(line["text"]) == numbers(texts[i]):
+        if 0 <= i < len(texts) and line.get("text", "").strip() and numbers(line["text"]) == numbers(texts[i]) \
+                and (language != "Hindi" or same_amounts(texts[i], line["text"])):
             out[texts[i]] = line["text"].strip()
     return out
 
